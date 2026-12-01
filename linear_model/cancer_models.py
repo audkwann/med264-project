@@ -10,8 +10,22 @@ from sklearn.linear_model import RidgeCV
 from sklearn.metrics import r2_score, mean_squared_error
 
 
-cancers = ["Breast", "CRC", "Kidney", "Liver", "Lung", "Lymph", "Mela", "Pancreas",
-           "Prostate", "Thyroid", "Urinary", "Uterine"]
+# cancers = ["Breast", "CRC", "Kidney", "Liver", "Lung", "Lymph", "Mela", "Pancreas",
+#            "Prostate", "Thyroid", "Urinary", "Uterine"]
+cancers = {
+    "Breast": "Female",
+    "CRC": "Both", 
+    "Kidney": "Both", 
+    "Liver": "Both", 
+    "Lung": "Both", 
+    "Lymph": "Both", 
+    "Mela": "Both", 
+    "Pancreas": "Both",
+    "Prostate": "Male", 
+    "Thyroid": "Both", 
+    "Urinary": "Both", 
+    "Uterine": "Female",
+}
 df = pd.read_csv("californiahealthmaps_alldata/californiahealthmaps_mssa_all.csv")
 
 all_features = ["QNSES","PopAll","PerRural","PerUninsured","PerForeignBorn",
@@ -59,47 +73,47 @@ features = {"All": all_features,
 
 results = []
 
-for cancer in cancers:
-    for sex in ["Both", "Male", "Female"]:
-        for years in ["05yr", "10yr"]:
-            cancer_df = df[(df.Cancer == cancer) & (df.Sex == sex) & (df.Years == years)]
-            cancer_df = cancer_df.dropna(subset=["AAIR"])
-            if len(cancer_df) < 100:
-                print(f"Skipping {cancer}, {sex}, {years}")
-                continue
-            
-            for name, feature in features.items():
-                if name == "Medical" or name == "Race and Medical":
-                    feature = feature[cancer]
-                X, y = cancer_df[feature], cancer_df["AAIR"]
+for cancer, sex in cancers.items():
+    # for sex in ["Both", "Male", "Female"]:
+    for years in ["10yr"]: #["05yr", "10yr"]:
+        cancer_df = df[(df.Cancer == cancer) & (df.Sex == sex) & (df.Years == years)]
+        cancer_df = cancer_df.dropna(subset=["AAIR"])
+        if len(cancer_df) < 100:
+            print(f"Skipping {cancer}, {sex}, {years}")
+            continue
+        
+        for name, feature in features.items():
+            if name == "Medical" or name == "Race and Medical":
+                feature = feature[cancer]
+            X, y = cancer_df[feature], cancer_df["AAIR"]
 
-                X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.10, random_state=42)
+            X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.10, random_state=42)
 
-                model = make_pipeline(
-                    SimpleImputer(strategy="median"), # fills in any missing feature values wiht the median
-                    StandardScaler(), # rescales each feature to have mean 0 and std 1
-                    # RidgeCV() # linear regression model
-                    RidgeCV(alphas=np.logspace(-3, 3, 50)),
-                )
-                model.fit(X_train, y_train)
+            model = make_pipeline(
+                SimpleImputer(strategy="median"), # fills in any missing feature values wiht the median
+                StandardScaler(), # rescales each feature to have mean 0 and std 1
+                # RidgeCV() # linear regression model
+                RidgeCV(alphas=np.logspace(-3, 3, 50)),
+            )
+            model.fit(X_train, y_train)
 
-                pred = model.predict(X_test)
-                results.append({
-                    "cancer": cancer,
-                    "sex": sex, 
-                    "years": years, 
-                    "feature": name,
-                    "n_train": len(y_train),
-                    "n_test": len(y_test),
-                    "test_r2": r2_score(y_test, pred),
-                    "test_rmse": mean_squared_error(y_test, pred) ** 0.5,
-                    "ridgecv_alpha": model.named_steps["ridgecv"].alpha_, # selected by the RidgeCV algorithm
-                })
+            pred = model.predict(X_test)
+            results.append({
+                "cancer": cancer,
+                "sex": sex, 
+                "years": years, 
+                "feature": name,
+                "n_train": len(y_train),
+                "n_test": len(y_test),
+                "test_r2": r2_score(y_test, pred),
+                "test_rmse": mean_squared_error(y_test, pred) ** 0.5,
+                "ridgecv_alpha": model.named_steps["ridgecv"].alpha_, # selected by the RidgeCV algorithm
+            })
 
-pd.DataFrame(results).to_csv("lung_lymph_uterine/model_results.csv", index=False)
+pd.DataFrame(results).to_csv("linear_model/model_results.csv", index=False)
 
 # Generate heatmap
-results = pd.read_csv("lung_lymph_uterine/model_results.csv")
+results = pd.read_csv("linear_model/model_results.csv")
 order = ["All", "Race", "Medical", "Race and Medical", "Socioeconomic", "Rural",  "Insurance", "Socio, Rural, and Insurance", "Foreign", "Population Count"]
 results["group"] = results["cancer"] + " | " + results["sex"] + " | " + results["years"]
 heat = results.pivot(index="group", columns="feature", values="test_r2")[order]
@@ -116,4 +130,4 @@ ax.set_xlabel("Feature")
 ax.set_ylabel("Cancer Type")
 ax.set_title("Test Set R²")
 plt.tight_layout()
-plt.savefig("lung_lymph_uterine/results_heatmap.png", dpi=200)
+plt.savefig("linear_model/results_heatmap.png", dpi=200)
